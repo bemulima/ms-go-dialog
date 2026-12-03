@@ -107,7 +107,7 @@ func (s Service) publicReadProjection(ctx context.Context, item domain.Dialog, m
 		member.LastReadAt = nil
 		return item, member, nil
 	}
-	if s.Education == nil {
+	if s.Education == nil || item.Type == domain.DialogTypeTeacher {
 		return item, member, nil
 	}
 	reader, ok := s.Dialogs.(repository.PublicDialogProjectionReader)

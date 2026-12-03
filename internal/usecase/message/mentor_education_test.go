@@ -3,12 +3,13 @@ package message
 import (
 	"context"
 	"errors"
-	"github.com/bemulima/ms-go-dialog/internal/domain"
-	"github.com/bemulima/ms-go-dialog/internal/domain/repository"
-	"github.com/google/uuid"
 	"sort"
 	"testing"
 	"time"
+
+	"github.com/bemulima/ms-go-dialog/internal/domain"
+	"github.com/bemulima/ms-go-dialog/internal/domain/repository"
+	"github.com/google/uuid"
 )
 
 type educationGuard struct {
@@ -81,7 +82,10 @@ func (f *educationMessages) ListChanges(ctx context.Context, q repository.Messag
 	return rows, nil
 }
 
-type educationDialogStore struct{ fakeDialogs }
+type educationDialogStore struct {
+	fakeDialogs
+	publicProjection repository.PublicDialogProjection
+}
 
 type educationReadStore struct {
 	repository.MentorRepository
@@ -98,8 +102,56 @@ func (r *educationReadStore) AdvanceRead(_ context.Context, b, a, m uuid.UUID, n
 }
 
 func (f *educationDialogStore) PublicProjection(context.Context, uuid.UUID, uuid.UUID, int64) (repository.PublicDialogProjection, error) {
-	return repository.PublicDialogProjection{}, nil
+	return f.publicProjection, nil
 }
+
+func TestMentorEducationPublicReadKeepsStoredDialogState(t *testing.T) {
+	now := time.Date(2026, 11, 17, 12, 0, 0, 0, time.UTC)
+	dialogID, spaceID, userID := uuid.New(), uuid.New(), uuid.New()
+	lastMessageID := uuid.New()
+	dialogs := &educationDialogStore{
+		fakeDialogs: fakeDialogs{item: domain.Dialog{
+			ID: dialogID, SpaceID: spaceID, Type: domain.DialogTypePersonal, Status: domain.DialogStatusActive,
+			Version: 15, MessageCount: 9, MaxMessageSequence: 9, MaxEventSequence: 15,
+			LastMessageID: &lastMessageID, LastMessageAt: &now,
+		}},
+		publicProjection: repository.PublicDialogProjection{
+			MessageCount: 7, MaxMessageSequence: 7, MaxEventSequence: 13, UnreadCount: 1,
+		},
+	}
+	members := &fakeMembers{items: map[uuid.UUID]domain.Member{
+		userID: activeMember(dialogID, userID, 6, 1, now),
+	}}
+	outbox := &fakeOutbox{}
+	s := Service{
+		Education: &educationGuard{}, Dialogs: dialogs, Members: members,
+		Spaces:   fakeSpaces{item: activeTestSpace(spaceID, userID, now)},
+		Messages: &fakeMessages{}, Outbox: outbox, Tx: fakeTx{},
+		Now: func() time.Time { return now.Add(time.Second) }, NewID: uuid.New,
+	}
+	actor := domain.Actor{UserID: userID, Role: "STUDENT"}
+	ctx := context.Background()
+	if _, err := s.ReadThrough(ctx, actor, dialogID, 8); !errors.Is(err, domain.ErrInvalidReadSequence) {
+		t.Fatalf("read beyond public history: %v", err)
+	}
+	state, err := s.ReadThrough(ctx, actor, dialogID, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.LastReadMessageSequence != 7 || state.MaxMessageSequence != 7 || state.MaxEventSequence != 16 || state.UnreadCount != 0 {
+		t.Fatalf("unexpected public read state: %+v", state)
+	}
+	if got := dialogs.item; got.MaxEventSequence != 16 || got.MessageCount != 9 || got.MaxMessageSequence != 9 || got.LastMessageID == nil || *got.LastMessageID != lastMessageID || got.LastMessageAt == nil || !got.LastMessageAt.Equal(now) {
+		t.Fatalf("read overwrote stored dialog state: %+v", got)
+	}
+	if _, err = s.ReadThrough(ctx, actor, dialogID, 7); err != nil {
+		t.Fatal(err)
+	}
+	if len(outbox.items) != 1 || outbox.items[0].EventSequence != 16 || outbox.items[0].Subject != domain.EventDialogReadUpdated {
+		t.Fatalf("unexpected read events: %+v", outbox.items)
+	}
+}
+
 func educationMessageFixture() (Service, domain.Actor, *educationGuard, *educationMessages, *fakeOutbox, context.Context) {
 	now := time.Date(2026, 11, 17, 12, 0, 0, 0, time.UTC)
 	actor := domain.Actor{UserID: uuid.New(), Role: "STUDENT"}
@@ -109,7 +161,7 @@ func educationMessageFixture() (Service, domain.Actor, *educationGuard, *educati
 	g.authors = map[uuid.UUID]uuid.UUID{actor.UserID: g.access.MembershipID}
 	messages := &educationMessages{fakeMessages: fakeMessages{items: map[uuid.UUID]domain.Message{}}}
 	outbox := &fakeOutbox{}
-	dialogs := &educationDialogStore{fakeDialogs{item: d}}
+	dialogs := &educationDialogStore{fakeDialogs: fakeDialogs{item: d}}
 	service := Service{Education: g, Spaces: fakeSpaces{item: activeTestSpace(d.SpaceID, mentor, now)}, Dialogs: dialogs, Messages: messages, Members: &fakeMembers{items: map[uuid.UUID]domain.Member{mentor: activeMember(d.ID, mentor, 0, 0, now)}}, Outbox: outbox, Tx: fakeTx{}, Now: func() time.Time { return now }, NewID: uuid.New}
 	return service, actor, g, messages, outbox, domain.WithMentorBinding(context.Background(), g.access.Binding.ID)
 }
