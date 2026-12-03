@@ -3,11 +3,24 @@ package dialog
 import (
 	"context"
 	"errors"
+	"testing"
+
 	"github.com/bemulima/ms-go-dialog/internal/domain"
 	"github.com/bemulima/ms-go-dialog/internal/domain/repository"
 	"github.com/google/uuid"
-	"testing"
 )
+
+func TestMentorEducationTeacherDialogPreservesRealtimeHighWaterMark(t *testing.T) {
+	service := Service{Education: &MentorEducationService{}, Dialogs: &dialogStore{}}
+	item := domain.Dialog{Type: domain.DialogTypeTeacher, MaxMessageSequence: 7, MaxEventSequence: 14}
+	view, _, err := service.publicProjection(context.Background(), item, domain.Member{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if view.MaxMessageSequence != 7 || view.MaxEventSequence != 14 {
+		t.Fatalf("teacher realtime high-water mark changed: %+v", view)
+	}
+}
 
 type educationBindings struct {
 	repository.MentorRepository
