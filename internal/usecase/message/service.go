@@ -1107,21 +1107,23 @@ func (s Service) advanceRead(ctx context.Context, actor domain.Actor, dialogID u
 		if err != nil || member.Status != domain.MemberStatusActive {
 			return domain.ErrForbidden
 		}
-		visibleDialog, member, err := s.publicReadProjection(txCtx, dialogItem, member)
+		// The projection bounds what this member can read. Allocate events and
+		// persist metadata using the locked dialog, which includes all events.
+		publicDialog, member, err := s.publicReadProjection(txCtx, dialogItem, member)
 		if err != nil {
 			return err
 		}
-		through := visibleDialog.MaxMessageSequence
+		through := publicDialog.MaxMessageSequence
 		if requested != nil {
 			through = *requested
-			if through < 0 || through > visibleDialog.MaxMessageSequence {
+			if through < 0 || through > publicDialog.MaxMessageSequence {
 				return domain.ErrInvalidReadSequence
 			}
 			// Read requests can arrive out of order from debounced viewport
 			// observers or another device. An older cursor is an idempotent
 			// no-op, not a client error.
 			if through <= member.LastReadMessageSequence {
-				state, err = s.readState(txCtx, visibleDialog, member)
+				state, err = s.readState(txCtx, publicDialog, member)
 				return err
 			}
 		}
@@ -1135,16 +1137,14 @@ func (s Service) advanceRead(ctx context.Context, actor domain.Actor, dialogID u
 		now := s.now()
 		var changed bool
 		if requested == nil {
-			changed, err = member.MarkAllRead(visibleDialog.MaxMessageSequence, now)
+			changed, err = member.MarkAllRead(publicDialog.MaxMessageSequence, now)
 		} else {
-			changed, err = member.AdvanceRead(through, visibleDialog.MaxMessageSequence, newlyRead, now)
+			changed, err = member.AdvanceRead(through, publicDialog.MaxMessageSequence, newlyRead, now)
 		}
 		if err != nil {
 			return err
 		}
 		if changed {
-			// The public projection masks educational messages and may omit earlier
-			// read events. Only the locked aggregate can allocate the next event.
 			eventSequence := dialogItem.MaxEventSequence + 1
 			member.LastEventSequence = eventSequence
 			if err := s.Members.Update(txCtx, member); err != nil {
@@ -1157,9 +1157,9 @@ func (s Service) advanceRead(ctx context.Context, actor domain.Actor, dialogID u
 			if err := s.addReadEvent(txCtx, dialogItem, member, now); err != nil {
 				return err
 			}
-			visibleDialog.MaxEventSequence = eventSequence
+			publicDialog.MaxEventSequence = eventSequence
 		}
-		state, err = s.readState(txCtx, visibleDialog, member)
+		state, err = s.readState(txCtx, publicDialog, member)
 		return err
 	})
 	return state, err

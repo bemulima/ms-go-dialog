@@ -777,7 +777,9 @@ func (s Service) buildView(ctx context.Context, userID uuid.UUID, space domain.S
 }
 
 func (s Service) publicProjection(ctx context.Context, item domain.Dialog, member domain.Member) (domain.Dialog, domain.Member, error) {
-	if s.Education == nil {
+	// Mentor education uses personal pairs and protected cohorts. Teacher
+	// dialogs expose the stored high-water mark used by WebSocket recovery.
+	if s.Education == nil || item.Type == domain.DialogTypeTeacher {
 		return item, member, nil
 	}
 	reader, ok := s.Dialogs.(repository.PublicDialogProjectionReader)

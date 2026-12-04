@@ -87,3 +87,9 @@ event and WebSocket remain ordinary message evidence, never a causal trigger or
 ordering authority.
 
 At-least-once delivery requires event-ID deduplication. Per-dialog event sequence detects gaps; REST snapshots and `/message/changes` recover state.
+
+PersonalTeacher snapshots, message history and change pages use the stored
+Dialog stream, including its event high-water mark. The ordinary unbound
+Mentor Education projection applies to personal and group dialogs, while
+PersonalTeacher reconnects and command versions follow the Teacher dialog's
+canonical stream.
