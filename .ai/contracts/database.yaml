@@ -16,6 +16,7 @@ owned_tables:
     - dialog_message_report
 invariants:
     - personal dialog is unique per unordered pair inside a space
+    - a read event uses the locked aggregate event sequence; projected message metadata never overwrites the aggregate
     - every member owns an independent monotonic read cursor and unread count
     - message sequence is immutable and separate from event sequence
     - message mutation and outbox evidence commit atomically
