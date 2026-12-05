@@ -171,3 +171,15 @@ func OwnerRequest(ctx context.Context, method, path string, body json.RawMessage
 	}
 	return json.RawMessage(raw), nil
 }
+
+// Preserve the owner's confirmed conflict and cancellation in the command contract.
+func ownerExitCode(ctx context.Context, err error) int {
+	var httpError *HTTPError
+	if errors.As(err, &httpError) && httpError.Status == http.StatusConflict {
+		return 4
+	}
+	if errors.Is(ctx.Err(), context.Canceled) || errors.Is(err, context.Canceled) {
+		return 130
+	}
+	return 1
+}

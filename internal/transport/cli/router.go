@@ -137,7 +137,7 @@ func Run(ctx context.Context, args []string, in io.Reader, out, diagnostic io.Wr
 	result, err := OwnerRequest(ctx, op.method, path, body, true, keys...)
 	if err != nil {
 		fmt.Fprintln(diagnostic, err)
-		return 1
+		return ownerExitCode(ctx, err)
 	}
 	if op.project != nil {
 		result, err = op.project(result)
