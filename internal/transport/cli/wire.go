@@ -58,7 +58,7 @@ func LoadTarget() (TargetBinding, error) {
 	if err != nil {
 		return target, errors.New("could not open target binding")
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	opened, err := f.Stat()
 	if err != nil || !os.SameFile(opened, info) || opened.Mode() != info.Mode() || opened.Size() != info.Size() {
 		return target, errors.New("target binding changed")
@@ -154,7 +154,7 @@ func OwnerRequest(ctx context.Context, method, path string, body json.RawMessage
 	if err != nil {
 		return nil, errors.New("owner request interrupted or unavailable; inspect owner before retry")
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, &HTTPError{Status: resp.StatusCode}
 	}

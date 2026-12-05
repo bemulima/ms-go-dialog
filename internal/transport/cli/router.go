@@ -34,18 +34,20 @@ func Run(ctx context.Context, args []string, in io.Reader, out, diagnostic io.Wr
 		}
 		sort.Strings(names)
 		for _, name := range names {
-			fmt.Fprintf(out, "%s  %s\n", name, operations[name].summary)
+			if _, err := fmt.Fprintf(out, "%s  %s\n", name, operations[name].summary); err != nil {
+				return 1
+			}
 		}
 		return 0
 	}
 	if len(args) < 2 {
-		fmt.Fprintln(diagnostic, "expected group and action")
+		_, _ = fmt.Fprintln(diagnostic, "expected group and action")
 		return 2
 	}
 	name := args[0] + " " + args[1]
 	op, ok := operations[name]
 	if !ok {
-		fmt.Fprintln(diagnostic, "unknown command; see --help")
+		_, _ = fmt.Fprintln(diagnostic, "unknown command; see --help")
 		return 2
 	}
 	flags := flag.NewFlagSet(name, flag.ContinueOnError)
@@ -63,22 +65,24 @@ func Run(ctx context.Context, args []string, in io.Reader, out, diagnostic io.Wr
 	}
 	if err := flags.Parse(args[2:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			fmt.Fprintln(out, name, "—", op.summary)
+			if _, err := fmt.Fprintln(out, name, "—", op.summary); err != nil {
+				return 1
+			}
 			flags.SetOutput(out)
 			flags.PrintDefaults()
 			return 0
 		}
-		fmt.Fprintln(diagnostic, "invalid command flags; see --help")
+		_, _ = fmt.Fprintln(diagnostic, "invalid command flags; see --help")
 		return 2
 	}
 	if flags.NArg() != 0 || *format != "json" {
-		fmt.Fprintln(diagnostic, "invalid arguments or format")
+		_, _ = fmt.Fprintln(diagnostic, "invalid arguments or format")
 		return 2
 	}
 	path := op.path
 	if strings.Contains(path, "{id}") {
 		if !identifier.MatchString(id) {
-			fmt.Fprintln(diagnostic, "expected a canonical resource UUID")
+			_, _ = fmt.Fprintln(diagnostic, "expected a canonical resource UUID")
 			return 2
 		}
 		path = strings.Replace(path, "{id}", id, 1)
@@ -90,29 +94,29 @@ func Run(ctx context.Context, args []string, in io.Reader, out, diagnostic io.Wr
 			if input != "-" {
 				file, err := os.Open(input)
 				if err != nil {
-					fmt.Fprintln(diagnostic, "cannot open input file")
+					_, _ = fmt.Fprintln(diagnostic, "cannot open input file")
 					return 2
 				}
-				defer file.Close()
+				defer func() { _ = file.Close() }()
 				in = file
 			}
 			const limit = 1 << 20
 			b, err := io.ReadAll(io.LimitReader(in, limit+1))
 			if err != nil || len(b) > limit {
-				fmt.Fprintln(diagnostic, "input exceeds limit or cannot be read")
+				_, _ = fmt.Fprintln(diagnostic, "input exceeds limit or cannot be read")
 				return 2
 			}
 			body = bytes.TrimSpace(b)
 		}
 		if len(body) == 0 || body[0] != '{' || !json.Valid(body) {
-			fmt.Fprintln(diagnostic, "expected one owner JSON object via --input")
+			_, _ = fmt.Fprintln(diagnostic, "expected one owner JSON object via --input")
 			return 2
 		}
 		if op.prepare != nil {
 			var err error
 			body, err = op.prepare(body)
 			if err != nil {
-				fmt.Fprintln(diagnostic, "invalid owner request")
+				_, _ = fmt.Fprintln(diagnostic, "invalid owner request")
 				return 2
 			}
 		}
@@ -121,12 +125,12 @@ func Run(ctx context.Context, args []string, in io.Reader, out, diagnostic io.Wr
 		if op.keyField != "-" {
 			var fields map[string]json.RawMessage
 			if json.Unmarshal(body, &fields) != nil || json.Unmarshal(fields[op.keyField], &key) != nil {
-				fmt.Fprintln(diagnostic, "missing request identity:", op.keyField)
+				_, _ = fmt.Fprintln(diagnostic, "missing request identity:", op.keyField)
 				return 2
 			}
 		}
 		if !identifier.MatchString(key) {
-			fmt.Fprintln(diagnostic, "expected a canonical request UUID")
+			_, _ = fmt.Fprintln(diagnostic, "expected a canonical request UUID")
 			return 2
 		}
 	}
@@ -136,22 +140,22 @@ func Run(ctx context.Context, args []string, in io.Reader, out, diagnostic io.Wr
 	}
 	result, err := OwnerRequest(ctx, op.method, path, body, true, keys...)
 	if err != nil {
-		fmt.Fprintln(diagnostic, err)
+		_, _ = fmt.Fprintln(diagnostic, err)
 		return ownerExitCode(ctx, err)
 	}
 	if op.project != nil {
 		result, err = op.project(result)
 		if err != nil {
-			fmt.Fprintln(diagnostic, "invalid owner response")
+			_, _ = fmt.Fprintln(diagnostic, "invalid owner response")
 			return 1
 		}
 	}
 	if !json.Valid(result) {
-		fmt.Fprintln(diagnostic, "owner response is not JSON")
+		_, _ = fmt.Fprintln(diagnostic, "owner response is not JSON")
 		return 1
 	}
 	if err := json.NewEncoder(out).Encode(result); err != nil {
-		fmt.Fprintln(diagnostic, "cannot write result")
+		_, _ = fmt.Fprintln(diagnostic, "cannot write result")
 		return 1
 	}
 	return 0
