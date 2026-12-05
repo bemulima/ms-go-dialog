@@ -76,7 +76,7 @@ func LoadTarget() (TargetBinding, error) {
 	u, err := url.Parse(target.GatewayURL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Opaque != "" || u.User != nil ||
 		u.Path != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.Port() == "" {
-		return target, errors.New("Gateway must be an explicit loopback origin with port")
+		return target, errors.New("gateway must be an explicit loopback origin with port")
 	}
 	port, err := strconv.Atoi(u.Port())
 	ip, ipErr := netip.ParseAddr(u.Hostname())

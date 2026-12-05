@@ -78,7 +78,7 @@ func (c *Client) ReadAccess(ctx context.Context, kind domain.MentorContextKind, 
 	if err != nil {
 		return zero, domain.ErrDependencyUnavailable
 	}
-	defer res.Body.Close()
+	defer func() { _ = res.Body.Close() }()
 	stop := context.AfterFunc(ctx, func() { _ = res.Body.Close() })
 	defer stop()
 	if res.StatusCode == 403 || res.StatusCode == 404 {
