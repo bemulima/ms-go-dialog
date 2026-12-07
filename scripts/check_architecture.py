@@ -31,7 +31,7 @@ def check(root: Path) -> list[str]:
     if (root / "internal/adapters").exists():
         errors.append("forbidden legacy internal/adapters path exists")
 
-    expected_transport = {"http", "message", "websocket"}
+    expected_transport = {"cli", "http", "message", "websocket"}
     actual_transport = directories(transport)
     if actual_transport != expected_transport:
         errors.append(

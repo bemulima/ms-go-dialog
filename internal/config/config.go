@@ -122,12 +122,12 @@ func (c Config) Validate() error {
 		if len(c.MentorInternalToken) < 32 || len(c.MentorInternalToken) > 4096 || strings.ContainsAny(c.MentorInternalToken, " \t\r\n") ||
 			c.MentorInternalToken == c.InternalAPIToken || c.MentorInternalToken == c.UserServiceInternalToken || c.MentorInternalToken == c.FileStorageInternalToken ||
 			!regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{1,63}$`).MatchString(c.MentorContactSpaceKey) {
-			return fmt.Errorf("Mentor contact requires a distinct purpose token and an existing personal space key")
+			return fmt.Errorf("mentor contact requires a distinct purpose token and an existing personal space key")
 		}
 	}
 	if c.MentorMCPReadToken != "" {
 		if !c.MentorEducationEnabled || len(c.MentorMCPReadToken) < 32 || len(c.MentorMCPReadToken) > 256 {
-			return fmt.Errorf("Mentor MCP dialog read requires educational context and a dedicated token")
+			return fmt.Errorf("mentor MCP dialog read requires educational context and a dedicated token")
 		}
 		for _, ch := range c.MentorMCPReadToken {
 			if ch < 33 || ch > 126 || ch == ',' {
@@ -136,13 +136,13 @@ func (c Config) Validate() error {
 		}
 		for _, other := range []string{c.MentorInternalToken, c.InternalAPIToken, c.UserServiceInternalToken, c.FileStorageInternalToken, c.MentorAccessToken} {
 			if c.MentorMCPReadToken == other {
-				return fmt.Errorf("Mentor MCP dialog read token must be distinct")
+				return fmt.Errorf("mentor MCP dialog read token must be distinct")
 			}
 		}
 	}
 	if c.MentorMCPWriteToken != "" {
 		if !c.MentorEducationEnabled || len(c.MentorMCPWriteToken) < 32 || len(c.MentorMCPWriteToken) > 256 {
-			return fmt.Errorf("Mentor MCP send requires educational context and a dedicated token")
+			return fmt.Errorf("mentor MCP send requires educational context and a dedicated token")
 		}
 		for _, ch := range c.MentorMCPWriteToken {
 			if ch < 33 || ch > 126 || ch == ',' {
@@ -151,13 +151,13 @@ func (c Config) Validate() error {
 		}
 		for _, other := range []string{c.MentorMCPReadToken, c.MentorInternalToken, c.InternalAPIToken, c.UserServiceInternalToken, c.FileStorageInternalToken, c.MentorAccessToken} {
 			if c.MentorMCPWriteToken == other {
-				return fmt.Errorf("Mentor MCP send token must be distinct")
+				return fmt.Errorf("mentor MCP send token must be distinct")
 			}
 		}
 	}
 	if c.MentorEducationEnabled {
 		if len(c.MentorAccessToken) < 32 || len(c.MentorAccessToken) > 256 || !regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{1,63}$`).MatchString(c.MentorEducationSpaceKey) || c.MentorAccessOrigin == "" {
-			return fmt.Errorf("Mentor educational context requires its own owner and space")
+			return fmt.Errorf("mentor educational context requires its own owner and space")
 		}
 		for _, ch := range c.MentorAccessToken {
 			if ch < 33 || ch > 126 || ch == ',' {
@@ -166,7 +166,7 @@ func (c Config) Validate() error {
 		}
 		for _, other := range []string{c.MentorInternalToken, c.InternalAPIToken, c.UserServiceInternalToken, c.FileStorageInternalToken} {
 			if c.MentorAccessToken == other {
-				return fmt.Errorf("Mentor educational purpose token must be distinct")
+				return fmt.Errorf("mentor educational purpose token must be distinct")
 			}
 		}
 	}

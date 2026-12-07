@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 )
@@ -43,7 +44,7 @@ func New(c Config) (*Client, error) {
 	transport := &http.Transport{Proxy: nil, DisableCompression: true, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: c.RootCAs}, DialContext: (&net.Dialer{Timeout: 3 * time.Second}).DialContext, TLSHandshakeTimeout: 3 * time.Second, ResponseHeaderTimeout: 5 * time.Second, MaxResponseHeaderBytes: 8192}
 	return &Client{origin: strings.TrimSuffix(u.String(), "/"), token: c.Token, http: &http.Client{Transport: transport, Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
 }
-func (c *Client) ReadAccess(ctx context.Context, kind domain.MentorContextKind, id, actor uuid.UUID, authors []uuid.UUID) (dialoguc.MentorOwnerProof, error) {
+func (c *Client) ReadAccess(ctx context.Context, kind domain.MentorContextKind, id, actor uuid.UUID, authors []uuid.UUID) (proof dialoguc.MentorOwnerProof, outcome error) {
 	var zero dialoguc.MentorOwnerProof
 	if c == nil || c.http == nil || !kind.Valid() || id == uuid.Nil || actor == uuid.Nil || len(authors) > 32 {
 		return zero, domain.ErrDependencyUnavailable
@@ -78,9 +79,15 @@ func (c *Client) ReadAccess(ctx context.Context, kind domain.MentorContextKind, 
 	if err != nil {
 		return zero, domain.ErrDependencyUnavailable
 	}
-	defer res.Body.Close()
-	stop := context.AfterFunc(ctx, func() { _ = res.Body.Close() })
-	defer stop()
+	closeBody := sync.OnceValue(res.Body.Close)
+	stop := context.AfterFunc(ctx, func() { _ = closeBody() })
+	defer func() {
+		stop()
+		if closeErr := closeBody(); outcome == nil && (closeErr != nil || ctx.Err() != nil) {
+			proof = zero
+			outcome = domain.ErrDependencyUnavailable
+		}
+	}()
 	if res.StatusCode == 403 || res.StatusCode == 404 {
 		return zero, domain.ErrForbidden
 	}

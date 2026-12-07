@@ -8,8 +8,11 @@ import (
 	"github.com/google/uuid"
 	"io"
 	"net/http"
+	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 type educationRoundTrip func(*http.Request) (*http.Response, error)
@@ -72,5 +75,105 @@ func TestMentorEducationOwnerClientExactBoundedWire(t *testing.T) {
 		if _, err := New(Config{Origin: origin, Token: token}); err == nil {
 			t.Fatal("unsafe origin", origin)
 		}
+	}
+}
+
+type accessResponseBody struct {
+	read  func([]byte) (int, error)
+	close func() error
+}
+
+func (b accessResponseBody) Read(p []byte) (int, error) { return b.read(p) }
+func (b accessResponseBody) Close() error               { return b.close() }
+
+func clientWithResponse(t *testing.T, status int, body io.ReadCloser) *Client {
+	t.Helper()
+	c, err := New(Config{Origin: "https://mentor.invalid", Token: strings.Repeat("d", 40)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.http.Transport = educationRoundTrip(func(*http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: status,
+			Header: http.Header{
+				"Content-Type":  []string{"application/json"},
+				"Cache-Control": []string{"no-store"},
+			},
+			Body: body,
+		}, nil
+	})
+	return c
+}
+
+func TestReadAccessCloseFailurePreservesOwnerDecision(t *testing.T) {
+	source, actor := uuid.New(), uuid.New()
+	valid, err := json.Marshal(map[string]any{
+		"schema": "mentor.dialog-access.v1", "kind": domain.MentorCohort,
+		"id": source, "actor_id": actor, "mentor_id": uuid.New(), "student_id": "",
+		"revision": 1, "membership_id": uuid.New(), "history_from_revision": 1, "authors": []any{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	closeFailed := errors.New("test body close failed")
+	for _, tc := range []struct {
+		name     string
+		status   int
+		data     string
+		closeErr error
+		want     error
+	}{
+		{"valid proof", http.StatusOK, string(valid), nil, nil},
+		{"valid proof but close failed", http.StatusOK, string(valid), closeFailed, domain.ErrDependencyUnavailable},
+		{"invalid proof", http.StatusOK, "{}", closeFailed, domain.ErrDependencyUnavailable},
+		{"forbidden", http.StatusForbidden, "", closeFailed, domain.ErrForbidden},
+		{"not found", http.StatusNotFound, "", closeFailed, domain.ErrForbidden},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+			body := accessResponseBody{read: strings.NewReader(tc.data).Read, close: func() error {
+				calls.Add(1)
+				return tc.closeErr
+			}}
+			proof, err := clientWithResponse(t, tc.status, body).ReadAccess(context.Background(), domain.MentorCohort, source, actor, nil)
+			if !errors.Is(err, tc.want) || calls.Load() != 1 {
+				t.Fatalf("read error = %v, proof = %+v, close calls = %d", err, proof, calls.Load())
+			}
+			if tc.want != nil && !reflect.ValueOf(proof).IsZero() {
+				t.Fatal("owner proof escaped a failed request")
+			}
+			if tc.want == nil && (proof.SourceID != source || proof.ActorID != actor) {
+				t.Fatal("successful owner proof missing")
+			}
+		})
+	}
+}
+
+func TestReadAccessCancellationUnblocksReadAndClosesOnce(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	closed := make(chan struct{})
+	var calls atomic.Int32
+	interrupted := false
+	body := accessResponseBody{
+		read: func([]byte) (int, error) {
+			cancel()
+			select {
+			case <-closed:
+				interrupted = true
+			case <-time.After(3 * time.Second):
+			}
+			return 0, io.ErrClosedPipe
+		},
+		close: func() error {
+			if calls.Add(1) == 1 {
+				close(closed)
+			}
+			return nil
+		},
+	}
+	_, err := clientWithResponse(t, http.StatusOK, body).ReadAccess(ctx, domain.MentorCohort, uuid.New(), uuid.New(), nil)
+	if !errors.Is(err, domain.ErrDependencyUnavailable) || !interrupted || calls.Load() != 1 {
+		t.Fatalf("read error = %v, interrupted = %t, close calls = %d", err, interrupted, calls.Load())
 	}
 }
