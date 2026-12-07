@@ -286,7 +286,7 @@ func NormalizeLessonMessageContext(input *LessonMessageContext) (*LessonMessageC
 		if input.Mode != "" || input.CourseID != nil || input.LessonID != nil || !selectedTextPresent || !validSelection {
 			return nil, fmt.Errorf("%w: invalid legacy lesson message context", ErrValidation)
 		}
-	} else if (input.Schema != LessonMessageContextSchemaV1 && input.Schema != LessonMessageContextSchemaV2) || (input.CourseID == nil && !(input.Schema == LessonMessageContextSchemaV2 && input.standalone)) || (input.CourseID != nil && (input.standalone || *input.CourseID == uuid.Nil)) ||
+	} else if (input.Schema != LessonMessageContextSchemaV1 && input.Schema != LessonMessageContextSchemaV2) || (input.CourseID == nil && (input.Schema != LessonMessageContextSchemaV2 || !input.standalone)) || (input.CourseID != nil && (input.standalone || *input.CourseID == uuid.Nil)) ||
 		input.LessonID == nil || *input.LessonID == uuid.Nil ||
 		(input.Mode == LessonMessageContextOverview && selectedTextPresent) ||
 		(input.Mode == LessonMessageContextSelection && (!selectedTextPresent || !validSelection)) ||
