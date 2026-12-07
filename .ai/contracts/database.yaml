@@ -46,6 +46,7 @@ migration_policy:
     destructive_change_requires: .ai/workflows/change-contract.yaml
     lesson_context_rollback: migration 005 fails closed while anchored messages exist; migration 008 fails closed while v1 anchors exist; migration 012 exclusively locks and refuses rollback while v2 anchors exist
     frozen_lesson_context: migration 012 widens only the existing JSONB constraint with strict UUID revision/path/item/digest fields and retains legacy/v1 branches; rollback restores exact 008 definition
+    standalone_lesson_context: migration 017 accepts an explicitly empty course_id only on exact frozen v2 assignment messages and rejects rollback while those messages exist
     message_channel_rollback: migration 006 fails closed while non-web messages exist
     assistant_ui_rollback: migration 007 fails closed while structured messages exist
     teacher_context_contracts_rollback: migration 009 fails closed while body-free mutation events exist

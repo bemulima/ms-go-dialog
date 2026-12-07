@@ -144,6 +144,18 @@ type LessonMessageContext struct {
 	ContentDigest      string                   `json:"content_digest,omitempty"`
 
 	selectedTextPresent bool
+	standalone          bool
+}
+
+func (c LessonMessageContext) MarshalJSON() ([]byte, error) {
+	type base LessonMessageContext
+	if c.Schema == LessonMessageContextSchemaV2 && c.standalone {
+		return json.Marshal(struct {
+			base
+			CourseID string `json:"course_id"`
+		}{base(c), ""})
+	}
+	return json.Marshal(base(c))
 }
 
 func (context *LessonMessageContext) UnmarshalJSON(input []byte) error {
@@ -179,7 +191,7 @@ func (context *LessonMessageContext) UnmarshalJSON(input []byte) error {
 	type wireContext struct {
 		Schema             string                   `json:"schema"`
 		Mode               LessonMessageContextMode `json:"mode"`
-		CourseID           *uuid.UUID               `json:"course_id"`
+		CourseID           *string                  `json:"course_id"`
 		LessonID           *uuid.UUID               `json:"lesson_id"`
 		ContentRevision    string                   `json:"content_revision"`
 		SelectedText       *string                  `json:"selected_text"`
@@ -221,9 +233,18 @@ func (context *LessonMessageContext) UnmarshalJSON(input []byte) error {
 			return fmt.Errorf("%w: cross-schema lesson message context field", ErrValidation)
 		}
 	}
+	standalone := decoded.Schema == LessonMessageContextSchemaV2 && decoded.CourseID != nil && *decoded.CourseID == ""
+	var courseID *uuid.UUID
+	if decoded.CourseID != nil && !standalone {
+		id, err := uuid.Parse(*decoded.CourseID)
+		if err != nil {
+			return fmt.Errorf("%w: invalid course identity", ErrValidation)
+		}
+		courseID = &id
+	}
 	_, selectedTextPresent := fields["selected_text"]
 	*context = LessonMessageContext{
-		Schema: decoded.Schema, Mode: decoded.Mode, CourseID: decoded.CourseID, LessonID: decoded.LessonID,
+		Schema: decoded.Schema, Mode: decoded.Mode, standalone: standalone, CourseID: courseID, LessonID: decoded.LessonID,
 		ContentRevision: decoded.ContentRevision, SelectedText: decoded.SelectedText,
 		LearningPathID: decoded.LearningPathID, LearningPathItemID: decoded.LearningPathItemID, ContentDigest: decoded.ContentDigest,
 		selectedTextPresent: selectedTextPresent,
@@ -265,7 +286,7 @@ func NormalizeLessonMessageContext(input *LessonMessageContext) (*LessonMessageC
 		if input.Mode != "" || input.CourseID != nil || input.LessonID != nil || !selectedTextPresent || !validSelection {
 			return nil, fmt.Errorf("%w: invalid legacy lesson message context", ErrValidation)
 		}
-	} else if (input.Schema != LessonMessageContextSchemaV1 && input.Schema != LessonMessageContextSchemaV2) || input.CourseID == nil || *input.CourseID == uuid.Nil ||
+	} else if (input.Schema != LessonMessageContextSchemaV1 && input.Schema != LessonMessageContextSchemaV2) || (input.CourseID == nil && !(input.Schema == LessonMessageContextSchemaV2 && input.standalone)) || (input.CourseID != nil && (input.standalone || *input.CourseID == uuid.Nil)) ||
 		input.LessonID == nil || *input.LessonID == uuid.Nil ||
 		(input.Mode == LessonMessageContextOverview && selectedTextPresent) ||
 		(input.Mode == LessonMessageContextSelection && (!selectedTextPresent || !validSelection)) ||
@@ -273,7 +294,7 @@ func NormalizeLessonMessageContext(input *LessonMessageContext) (*LessonMessageC
 		return nil, fmt.Errorf("%w: invalid versioned lesson message context", ErrValidation)
 	}
 	result := &LessonMessageContext{
-		Schema: input.Schema, Mode: input.Mode, ContentRevision: revisionText, ContentDigest: input.ContentDigest,
+		Schema: input.Schema, Mode: input.Mode, standalone: input.standalone, ContentRevision: revisionText, ContentDigest: input.ContentDigest,
 		selectedTextPresent: selectedTextPresent,
 	}
 	if input.CourseID != nil {
@@ -303,7 +324,7 @@ func LessonMessageContextsEqual(first, second *LessonMessageContext) bool {
 	if first == nil || second == nil {
 		return first == nil && second == nil
 	}
-	return first.Schema == second.Schema && first.Mode == second.Mode && sameOptionalUUID(first.CourseID, second.CourseID) &&
+	return first.Schema == second.Schema && first.Mode == second.Mode && first.standalone == second.standalone && sameOptionalUUID(first.CourseID, second.CourseID) &&
 		sameOptionalUUID(first.LessonID, second.LessonID) && first.ContentRevision == second.ContentRevision &&
 		sameOptionalString(first.SelectedText, second.SelectedText) &&
 		sameOptionalUUID(first.LearningPathID, second.LearningPathID) &&

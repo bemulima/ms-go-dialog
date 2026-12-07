@@ -185,3 +185,43 @@ func TestT14FrozenContextRejectsInvalidUTF8Wire(t *testing.T) {
 		t.Fatal("invalid UTF8 wire selection silently repaired")
 	}
 }
+
+func TestSALStandaloneLessonSourceRoundTripsEmptyCourseWithEveryFrozenAnchor(t *testing.T) {
+	b, _ := json.Marshal(frozenT14Context())
+	var w map[string]any
+	if e := json.Unmarshal(b, &w); e != nil {
+		t.Fatal(e)
+	}
+	w["course_id"] = ""
+	b, _ = json.Marshal(w)
+	var parsed LessonMessageContext
+	if e := json.Unmarshal(b, &parsed); e != nil {
+		t.Fatal(e)
+	}
+	normalized, e := NormalizeLessonMessageContext(&parsed)
+	if e != nil {
+		t.Fatal(e)
+	}
+	out, e := json.Marshal(normalized)
+	if e != nil {
+		t.Fatal(e)
+	}
+	var replay LessonMessageContext
+	if e = json.Unmarshal(out, &replay); e != nil || !LessonMessageContextsEqual(&parsed, &replay) || !replay.standalone || replay.CourseID != nil {
+		t.Fatal(string(out), e)
+	}
+	for _, field := range []string{"course_id", "learning_path_item_id", "content_digest"} {
+		saved := w[field]
+		delete(w, field)
+		b, _ = json.Marshal(w)
+		if json.Unmarshal(b, &parsed) == nil {
+			t.Fatal("missing", field)
+		}
+		w[field] = saved
+	}
+	w["course_id"] = uuid.Nil
+	b, _ = json.Marshal(w)
+	if json.Unmarshal(b, &parsed) == nil {
+		t.Fatal("fake material parent")
+	}
+}

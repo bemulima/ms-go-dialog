@@ -45,7 +45,7 @@ func TestT14LessonContextMigrationAgainstPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(files) != 12 {
+	if len(files) < 12 || filepath.Base(files[11]) != "012_lesson_message_context_v2.up.sql" {
 		t.Fatalf("expected migrations 001–012, got %d", len(files))
 	}
 	read := func(name string) string {
@@ -196,6 +196,23 @@ func TestT14LessonContextMigrationAgainstPostgres(t *testing.T) {
 	}
 	if _, e = conn.Exec(ctx, "DELETE FROM dialog_message WHERE lesson_context->>'schema'='lesson-message-context.v2'"); e != nil {
 		t.Fatal(e)
+	}
+	apply(read("017_standalone_lesson_context.up.sql"))
+	standalone := clone()
+	standalone["course_id"] = ""
+	if _, e = insert(standalone); e != nil {
+		t.Fatal("standalone source not persisted", e)
+	}
+	delete(standalone, "learning_path_item_id")
+	reject(standalone)
+	if _, e = conn.Exec(ctx, read("017_standalone_lesson_context.down.sql")); e == nil {
+		t.Fatal("standalone source would be lost on rollback")
+	}
+	apply("ROLLBACK")
+	apply("DELETE FROM dialog_message WHERE lesson_context->>'course_id'=''")
+	apply(read("017_standalone_lesson_context.down.sql"))
+	if constraint() != v2Definition {
+		t.Fatal("standalone rollback changed V2")
 	}
 	apply(down)
 	if constraint() != original {
