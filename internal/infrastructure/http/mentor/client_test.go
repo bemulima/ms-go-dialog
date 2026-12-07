@@ -84,7 +84,7 @@ type accessResponseBody struct {
 }
 
 func (b accessResponseBody) Read(p []byte) (int, error) { return b.read(p) }
-func (b accessResponseBody) Close() error              { return b.close() }
+func (b accessResponseBody) Close() error               { return b.close() }
 
 func clientWithResponse(t *testing.T, status int, body io.ReadCloser) *Client {
 	t.Helper()
