@@ -119,3 +119,49 @@ func testT14FrozenLessonSourceReplayAndProjection(t *testing.T, mode domain.Less
 		t.Fatalf("v2 accepted outside lesson context: %v", err)
 	}
 }
+
+func TestSALStandaloneLessonRetainsPinnedContentAnchor(t *testing.T) {
+	for _, kind := range []string{"LESSON", "EXAMPLE", "TEST"} {
+		t.Run(kind, func(t *testing.T) {
+			now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+			dialogID, spaceID, studentID, teacherID := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+			lessonID := uuid.New()
+			d := teacherDialog(dialogID, spaceID, studentID, teacherID, lessonID, now)
+			d.TeacherContextType = domain.TeacherContextLesson
+			messages := &fakeMessages{items: map[uuid.UUID]domain.Message{}}
+			outbox := &fakeOutbox{}
+			service := Service{Spaces: fakeSpaces{item: activeTestSpace(spaceID, studentID, now)}, Dialogs: &fakeDialogs{item: d},
+				Members: &fakeMembers{items: map[uuid.UUID]domain.Member{studentID: activeMember(dialogID, studentID, 0, 0, now)}},
+				Messages: messages, Outbox: outbox, Tx: fakeTx{}, Now: func() time.Time { return now }, NewID: uuid.New}
+			wire, _ := json.Marshal(map[string]string{"schema": domain.LessonMessageContextSchemaV2, "mode": "lesson_overview", "course_id": "", "lesson_id": lessonID.String(), "content_revision": uuid.NewString(), "learning_path_id": uuid.NewString(), "learning_path_item_id": uuid.NewString(), "content_digest": "sha256:" + strings.Repeat("a", 64)})
+			var lesson domain.LessonMessageContext
+			if err := json.Unmarshal(wire, &lesson); err != nil {
+				t.Fatal(err)
+			}
+			anchor := &domain.TeacherContentAnchor{Schema: domain.TeacherContentAnchorSchema, Kind: kind, LessonID: lessonID.String(), ContentRevision: lesson.ContentRevision, ContentDigest: lesson.ContentDigest}
+			if kind != "LESSON" {
+				anchor.ArtifactID = uuid.NewString()
+				anchor.LanguageCode = "en"
+				anchor.ContentDigest = "sha256:" + strings.Repeat("b", 64)
+			}
+			if kind == "TEST" {
+				anchor.TaskID = uuid.NewString()
+			}
+			actor := domain.Actor{UserID: studentID, Role: "STUDENT"}
+			input := CreateInput{ContentAnchor: anchor, DialogID: dialogID, Body: "Explain frozen content", IdempotencyKey: uuid.New(), LessonContext: &lesson}
+			created, err := service.Create(context.Background(), actor, input)
+			if err != nil || !domain.TeacherContentAnchorsEqual(created.View.Message.ContentAnchor, anchor) {
+				t.Fatalf("standalone content pin not retained: %v", err)
+			}
+			replay, err := service.Create(context.Background(), actor, input)
+			if err != nil || replay.Created || replay.View.Message.ID != created.View.Message.ID || len(outbox.items) != 2 {
+				t.Fatalf("standalone replay produced another effect: %v", err)
+			}
+			messages.windowItems = []domain.Message{created.View.Message}
+			request, err := service.GetTeacherRequestContext(context.Background(), dialogID, teacherID, created.View.Message.ID, 0)
+			if err != nil || !domain.TeacherContentAnchorsEqual(request.Source.ContentAnchor, anchor) {
+				t.Fatalf("standalone pin lost on Teacher projection: %v", err)
+			}
+		})
+	}
+}

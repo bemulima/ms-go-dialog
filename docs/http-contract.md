@@ -277,3 +277,7 @@ runtime flags are later disabled.
 ## Explicit Teacher policy selection
 
 The existing message Create command and Message DTO accept/echo the optional closed `teacher_policy_selection` union. See [the owned selector contract](teacher-policy-selection-v1.md) for supported Teacher contexts, default-off admission, immutable source intent, same-key recovery, and current Mentor proof in the companion Teacher consumer. No new route or user grant is introduced.
+
+### Standalone frozen lesson content anchors
+
+For an explicitly standalone `lesson-message-context.v2` (`course_id` is the empty string), the accompanying `teacher-content-anchor.v1` may omit `course_id` for LESSON, EXAMPLE or TEST. It must not invent a module, must carry the same lesson UUID and frozen revision UUID, and must carry a valid digest. LESSON must match the lesson digest; EXAMPLE and TEST retain their own artifact digest and are permitted only in overview mode. This is a Dialog reference binding, not a grant to read an artifact. Teacher and the content owner still verify entitlement and exact immutable publication before use; existing course-backed artifact reads must not be used as a fallback for unsupported standalone artifacts. The no-course form is not valid in lesson-task dialogs or legacy lesson contexts.
