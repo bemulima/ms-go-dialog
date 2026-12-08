@@ -83,6 +83,13 @@ uses an explicit transaction and exclusive table lock, refuses while any V2
 anchor exists, and restores the exact migration 008 constraint without deleting
 or converting message data.
 
+Migration `017_standalone_lesson_context` permits an explicitly empty
+`course_id` for a standalone frozen V2 lesson. The Student path, occurrence,
+lesson revision and digest remain mandatory. Dialog preserves the empty field
+through persistence and replay. Teacher resolves the lesson and method from the
+owning services. Rollback requires all retained messages to satisfy the earlier
+constraint.
+
 ## Teacher policy source selection (015)
 
 Migration 015 adds nullable immutable `dialog_message.teacher_policy_selection`, bound to an existing Student-authored Teacher message. Its up migration uses the existing script transaction; down locks and refuses retained data. The [selector contract](teacher-policy-selection-v1.md) records replay, deletion, and deployment semantics. Source SQL has not been executed.

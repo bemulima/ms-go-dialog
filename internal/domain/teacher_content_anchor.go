@@ -54,17 +54,20 @@ func (a TeacherContentAnchor) Valid() bool {
 			return false
 		}
 	}
+	// No Course is structural only: the binding check below still requires
+	// an explicitly standalone frozen V2 lesson and its exact identity.
+	lessonPlacement := a.CourseID != "" || (a.ModuleID == "" && validAnchorUUID(a.ContentRevision) && a.ContentDigest != "")
 	switch a.Kind {
 	case "COURSE":
 		return a.CourseID != "" && a.ModuleID == "" && a.LessonID == "" && a.TaskID == "" && a.ArtifactID == "" && a.LearningActionID == ""
 	case "MODULE":
 		return a.CourseID != "" && a.ModuleID != "" && a.LessonID == "" && a.TaskID == "" && a.ArtifactID == "" && a.LearningActionID == ""
 	case "LESSON":
-		return a.CourseID != "" && a.LessonID != "" && a.TaskID == "" && a.ArtifactID == "" && a.LearningActionID == ""
+		return lessonPlacement && a.LessonID != "" && a.TaskID == "" && a.ArtifactID == "" && a.LearningActionID == ""
 	case "EXAMPLE":
-		return a.CourseID != "" && a.LessonID != "" && a.TaskID == "" && a.ArtifactID != "" && a.LearningActionID == ""
+		return lessonPlacement && a.LessonID != "" && a.TaskID == "" && a.ArtifactID != "" && a.LearningActionID == ""
 	case "TEST":
-		return a.CourseID != "" && a.LessonID != "" && a.TaskID != "" && a.ArtifactID != ""
+		return lessonPlacement && a.LessonID != "" && a.TaskID != "" && a.ArtifactID != ""
 	case "LESSON_TASK":
 		return a.CourseID != "" && a.LessonID != "" && a.TaskID == "" && a.ArtifactID != "" && a.LearningActionID != ""
 	case "PRACTICE_TASK", "PROJECT":
@@ -142,6 +145,13 @@ func ValidateTeacherContentAnchorBinding(dialog Dialog, anchor *TeacherContentAn
 			anchor.CourseID != anchorUUIDString(lesson.CourseID) || anchor.LessonID != anchorUUIDString(lesson.LessonID) {
 			return invalid
 		}
+		if anchor.CourseID == "" {
+			normalized, err := NormalizeLessonMessageContext(lesson)
+			if err != nil || normalized == nil || normalized.Schema != LessonMessageContextSchemaV2 ||
+				!normalized.standalone || normalized.CourseID != nil || anchor.ContentRevision != normalized.ContentRevision {
+				return invalid
+			}
+		}
 		if anchor.Kind == "LESSON" && anchor.ContentRevision == lesson.ContentRevision &&
 			(lesson.ContentDigest == "" || anchor.ContentDigest == lesson.ContentDigest) {
 			return nil
@@ -151,7 +161,7 @@ func ValidateTeacherContentAnchorBinding(dialog Dialog, anchor *TeacherContentAn
 		}
 	case TeacherContextLessonTask:
 		if anchor.Kind == "LESSON_TASK" && anchor.ArtifactID == anchorUUIDString(dialog.ContextID) ||
-			anchor.Kind == "TEST" && anchor.TaskID == anchorUUIDString(dialog.ContextID) {
+			anchor.Kind == "TEST" && anchor.CourseID != "" && anchor.TaskID == anchorUUIDString(dialog.ContextID) {
 			return nil
 		}
 	case TeacherContextPracticeTask:

@@ -185,3 +185,102 @@ func TestT14FrozenContextRejectsInvalidUTF8Wire(t *testing.T) {
 		t.Fatal("invalid UTF8 wire selection silently repaired")
 	}
 }
+
+func TestSALStandaloneLessonSourceRoundTripsEmptyCourseWithEveryFrozenAnchor(t *testing.T) {
+	b, _ := json.Marshal(frozenT14Context())
+	var w map[string]any
+	if e := json.Unmarshal(b, &w); e != nil {
+		t.Fatal(e)
+	}
+	w["course_id"] = ""
+	b, _ = json.Marshal(w)
+	var parsed LessonMessageContext
+	if e := json.Unmarshal(b, &parsed); e != nil {
+		t.Fatal(e)
+	}
+	normalized, e := NormalizeLessonMessageContext(&parsed)
+	if e != nil {
+		t.Fatal(e)
+	}
+	out, e := json.Marshal(normalized)
+	if e != nil {
+		t.Fatal(e)
+	}
+	var replay LessonMessageContext
+	if e = json.Unmarshal(out, &replay); e != nil || !LessonMessageContextsEqual(&parsed, &replay) || !replay.standalone || replay.CourseID != nil {
+		t.Fatal(string(out), e)
+	}
+	for _, field := range []string{"course_id", "learning_path_item_id", "content_digest"} {
+		saved := w[field]
+		delete(w, field)
+		b, _ = json.Marshal(w)
+		if json.Unmarshal(b, &parsed) == nil {
+			t.Fatal("missing", field)
+		}
+		w[field] = saved
+	}
+	w["course_id"] = uuid.Nil
+	b, _ = json.Marshal(w)
+	if json.Unmarshal(b, &parsed) == nil {
+		t.Fatal("fake material parent")
+	}
+}
+
+func TestSALStandaloneContentAnchorBinding(t *testing.T) {
+	lesson := frozenT14Context()
+	lesson.CourseID, lesson.standalone = nil, true
+	dialog := Dialog{Type: DialogTypeTeacher, TeacherContextType: TeacherContextLesson, ContextID: lesson.LessonID}
+	for _, kind := range []string{"LESSON", "EXAMPLE", "TEST"} {
+		t.Run(kind, func(t *testing.T) {
+			anchor := TeacherContentAnchor{Schema: TeacherContentAnchorSchema, Kind: kind, LessonID: lesson.LessonID.String(), ContentRevision: lesson.ContentRevision, ContentDigest: lesson.ContentDigest}
+			if kind != "LESSON" {
+				anchor.ArtifactID = uuid.NewString()
+				anchor.LanguageCode = "en"
+				anchor.ContentDigest = "sha256:" + strings.Repeat("b", 64)
+			}
+			if kind == "TEST" {
+				anchor.TaskID = uuid.NewString()
+			}
+			raw, err := json.Marshal(anchor)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var decoded TeacherContentAnchor
+			if err := json.Unmarshal(raw, &decoded); err != nil || decoded != anchor {
+				t.Fatalf("standalone anchor lost on wire: %s %v", raw, err)
+			}
+			if err := ValidateTeacherContentAnchorBinding(dialog, &decoded, nil, lesson); err != nil {
+				t.Fatal(err)
+			}
+			for name, mutate := range map[string]func(*TeacherContentAnchor){
+				"foreign lesson": func(a *TeacherContentAnchor) { a.LessonID = uuid.NewString() },
+				"fake course": func(a *TeacherContentAnchor) { a.CourseID = uuid.NewString() },
+				"fake module": func(a *TeacherContentAnchor) { a.ModuleID = uuid.NewString() },
+				"foreign revision": func(a *TeacherContentAnchor) { a.ContentRevision = uuid.NewString() },
+				"missing digest": func(a *TeacherContentAnchor) { a.ContentDigest = "" },
+			} {
+				t.Run(name, func(t *testing.T) {
+					bad := anchor
+					mutate(&bad)
+					if ValidateTeacherContentAnchorBinding(dialog, &bad, nil, lesson) == nil {
+						t.Fatal("invalid standalone anchor admitted")
+					}
+				})
+			}
+			unbound := *lesson
+			unbound.standalone = false
+			if ValidateTeacherContentAnchorBinding(dialog, &anchor, nil, &unbound) == nil {
+				t.Fatal("missing explicit standalone marker admitted")
+			}
+			task := dialog
+			task.TeacherContextType = TeacherContextLessonTask
+			if kind == "TEST" {
+				id := uuid.MustParse(anchor.TaskID)
+				task.ContextID = &id
+			}
+			if ValidateTeacherContentAnchorBinding(task, &anchor, nil, lesson) == nil {
+				t.Fatal("standalone lesson anchor admitted in lesson task dialog")
+			}
+		})
+	}
+}
