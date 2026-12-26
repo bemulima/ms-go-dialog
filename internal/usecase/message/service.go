@@ -703,6 +703,20 @@ func (s Service) GetTeacherRequestContext(ctx context.Context, dialogID, persona
 	if len(items) == 0 || items[len(items)-1].ID != source.ID {
 		return TeacherRequestContext{}, domain.ErrMessageNotFound
 	}
+	if dialogItem.TeacherContextType == domain.TeacherContextGeneralTeacher {
+		if s.Spaces == nil || s.Members == nil {
+			return TeacherRequestContext{}, domain.ErrForbidden
+		}
+		space, e := s.Spaces.GetByID(ctx, dialogItem.SpaceID)
+		if e != nil || space.Status != domain.SpaceStatusActive {
+			return TeacherRequestContext{}, domain.ErrForbidden
+		}
+		member, e := s.Members.Get(ctx, dialogItem.ID, dialogItem.StudentID)
+		if e != nil || member.Status != domain.MemberStatusActive || member.UserID != dialogItem.StudentID || member.HistoryFromMessageSequence != 0 || member.ArchivedAt != nil {
+			return TeacherRequestContext{}, domain.ErrForbidden
+		}
+		items = generalHistory(items)
+	}
 	return TeacherRequestContext{Dialog: dialogItem, Source: source, Messages: items}, nil
 }
 
@@ -1710,4 +1724,24 @@ func (s Service) newID() uuid.UUID {
 		return s.NewID()
 	}
 	return uuid.New()
+}
+
+// A prior grounded question and its teacher response can both disclose restricted material.
+func generalHistory(items []domain.Message) []domain.Message {
+	start := 0
+	for i, m := range items {
+		if m.ContentAnchor != nil || m.LearningActionID != nil || m.LessonContext != nil || m.TeacherPolicySelection != nil || m.Status != domain.MessageStatusActive {
+			start = i + 1
+		}
+	}
+	if start == 0 {
+		return items
+	}
+	for start < len(items)-1 && items[start].AuthorType != domain.MessageAuthorUser {
+		start++
+	}
+	if start >= len(items) {
+		return items[len(items)-1:]
+	}
+	return items[start:]
 }

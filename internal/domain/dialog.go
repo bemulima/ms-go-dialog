@@ -72,6 +72,10 @@ type Dialog struct {
 	Status                 DialogStatus
 	PersonalKey            []byte
 	Title                  string
+	TeacherChatKey         *uuid.UUID `json:"-"`
+	TeacherTransferOff     bool       `json:"-"`
+	TeacherTemporary       bool       `json:"-"`
+	TeacherChatTitle       *string    `json:"-"` // presentation only, independent of the immutable teacher binding
 	StudentID              uuid.UUID
 	PersonalTeacherID      uuid.UUID
 	TeacherContextType     TeacherContextType

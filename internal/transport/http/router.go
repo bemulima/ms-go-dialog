@@ -100,6 +100,7 @@ func NewRouter(deps RouterDependencies) http.Handler {
 				internal.Use(middleware.RequireInternalToken(deps.InternalToken, common.WriteError))
 				handler := privatehandlers.TeacherDialogHandler{Dialogs: deps.DialogService, Messages: deps.MessageService}
 				internal.Put("/teacher-dialog/ensure", handler.Ensure)
+				internal.Get("/teacher-dialog/{dialogID}/study-access", handler.StudyAccess)
 				internal.Get("/teacher-dialog/{dialogID}/request/{sourceMessageID}", handler.RequestContext)
 				internal.Post("/teacher-dialog/{dialogID}/assistant-ui-source", handler.AssistantUISource)
 				internal.Post("/teacher-dialog/{dialogID}/canonical-student-turn", handler.CanonicalStudentTurn)
@@ -127,6 +128,9 @@ func NewRouter(deps RouterDependencies) http.Handler {
 			handler := apihandlers.DialogHandler{Service: deps.DialogService}
 			api.Put("/dialog/personal/ensure", handler.EnsurePersonal)
 			api.Post("/dialog/group/create", handler.CreateGroup)
+			api.Get("/dialog/teacher-chats/{dialogID}", handler.TeacherChats)
+			api.Post("/dialog/teacher-chats/{dialogID}", handler.CreateTeacherChat)
+			api.Put("/dialog/teacher-chats/{dialogID}", handler.UpdateTeacherChat)
 			api.Get("/dialog/list", handler.List)
 			api.Get("/dialog/get/{dialogID}", handler.Get)
 			api.Put("/dialog/update/{dialogID}", handler.Update)

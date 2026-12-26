@@ -69,6 +69,9 @@ These routes are served on the private service port. The gateway must not expose
 ```http
 PUT    /api/v1/dialog/personal/ensure
 POST   /api/v1/dialog/group/create
+GET    /api/v1/dialog/teacher-chats/{dialogID}
+POST   /api/v1/dialog/teacher-chats/{dialogID}
+PUT    /api/v1/dialog/teacher-chats/{dialogID}
 GET    /api/v1/dialog/list
 GET    /api/v1/dialog/get/{dialogID}
 PUT    /api/v1/dialog/update/{dialogID}
@@ -103,6 +106,12 @@ GET    /api/v1/ws
 `PUT /dialog/read/{dialogID}` accepts only `{"through_message_sequence": 123}`. The service updates the authenticated member with `GREATEST(current, requested)` and returns authoritative read state. `PUT /dialog/read-all/{dialogID}` accepts no body and atomically advances only that member to the current maximum message sequence.
 
 ### Teacher dialogs and message authors
+
+Student chat management requires an owned `general_teacher` dialog. Dialog derives the space, student and teacher from that membership. The browser cannot supply a new binding.
+
+- GET returns `items` including archived chats for that binding. Each record has `id`, `title`, `primary`, `archived` and `revision`.
+- POST accepts a UUID `idempotency_key` and a title of 1–100 characters without surrounding whitespace or controls. Creation and retries return the chat (200). Reusing the key with a different original title returns 409.
+- PUT targets the specified chat and requires its current `revision` and at least one of `title` or `archived`. Success returns 204. A stale revision returns 409. Archive preserves access to history.
 
 Internally provisioned teacher dialogs appear in the ordinary list/get/history APIs because the real student is their only member. Their response includes `student_id`, `personal_teacher_id`, `context_type`, and optional `context_id`.
 
@@ -281,3 +290,19 @@ The existing message Create command and Message DTO accept/echo the optional clo
 ### Standalone frozen lesson content anchors
 
 For an explicitly standalone `lesson-message-context.v2` (`course_id` is the empty string), the accompanying `teacher-content-anchor.v1` may omit `course_id` for LESSON, EXAMPLE or TEST. It must not invent a module, must carry the same lesson UUID and frozen revision UUID, and must carry a valid digest. LESSON must match the lesson digest; EXAMPLE and TEST retain their own artifact digest and are permitted only in overview mode. This is a Dialog reference binding, not a grant to read an artifact. Teacher and the content owner still verify entitlement and exact immutable publication before use; existing course-backed artifact reads must not be used as a fallback for unsupported standalone artifacts. The no-course form is not valid in lesson-task dialogs or legacy lesson contexts.
+
+## Explicit study continuation
+
+GET teacher-chats may include `continuation_prompt` for the latest eligible teacher response. To opt in, POST to the source ID with that UUID, title and idempotency key. A stale selection conflicts. The source and response are included in the creation digest. Omitting the field creates an independent chat.
+
+After checking both memberships, active general dialogs, space, student, teacher, history access and pinned source versions, private Teacher request context may include `study_transfer` with `source_dialog_id` and `prompt_id`. This authorizes only a scoped lookup. Teacher determines whether a compatible summary exists.
+
+### TCI-13 · Чаты преподавателя
+
+POST teacher-chats принимает temporary. Временный чат сохраняет историю, несовместим с continuation_prompt и всегда имеет transfer_off. PUT с revision и transfer_off отключает перенос в обе стороны для конкретного чата. Повторное включение требует нового выбора источника. Список возвращает temporary, transfer_off и при действующей связи source_dialog_id. Приватный контекст Teacher передаёт temporary для временного чата.
+
+### TCI-14
+
+GET /internal/v1/teacher-dialog/{dialogID}/study-access?student_id=<uuid> требует внутренний токен. Только 204 подтверждает право читать структурированную память активного общего чата. Временный и архивный чаты исключены. Отключение переноса не запрещает локальную память.
+
+PUT teacher-chats с revision и remove=true скрывает дополнительный чат, отзывает обе стороны связей и сохраняет историю на сервере. Основной чат защищён. Архивирование обратимо. Учебные данные Student и Calendar остаются без изменений.

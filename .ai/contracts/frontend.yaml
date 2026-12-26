@@ -21,6 +21,8 @@ realtime:
 attachments:
     flow: upload temporary attachment, bind IDs on message create, wait for ready event, request signed URL
 teacher_dialogs:
+    chat_management: list, create, rename, archive and restore general chats via an owned dialog ID
+    chat_selection: route messages and replies by dialog ID even for identical teacher bindings
     discovery: returned through the normal authenticated dialog list after internal provisioning
     author_discriminator: author_type is user or personal_teacher; sender_id is null for teacher messages
     channel_provenance: channel is web or telegram; all transports share the same ordered history
@@ -64,3 +66,13 @@ mentor_education:
     pagination: advance over observed context rows even when author filtering leaves an empty page
     read_state: visible-message cursor per membership; no global educational unread total
     privacy: no ordinary last-message, count, activity or roster projection of educational data
+
+teacher_chat_privacy:
+  controls: [temporary, transfer_off]
+  source: optional source_dialog_id
+  history: retained
+
+teacher_chat_removal:
+  patch: [revision, remove]
+  scope: secondary only
+  effect: hide and revoke transfers

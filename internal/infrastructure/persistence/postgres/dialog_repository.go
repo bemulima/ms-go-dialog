@@ -14,16 +14,20 @@ import (
 type DialogRepository struct{ Pool *pgxpool.Pool }
 
 func (r DialogRepository) Create(ctx context.Context, item domain.Dialog) error {
+	return r.CreateTeacherChat(ctx, item, uuid.Nil, "", nil)
+}
+
+func (r DialogRepository) CreateTeacherChat(ctx context.Context, item domain.Dialog, key uuid.UUID, title string, digest []byte) error {
 	_, err := runner(ctx, r.Pool).Exec(ctx, `INSERT INTO dialog (
 id, space_id, type, status, personal_key, title, created_by, version, member_count,
 student_id, personal_teacher_id, teacher_context_type, context_id,
 	message_count, max_message_sequence, max_event_sequence, max_teacher_turn_sequence, last_message_id,
-	last_message_at, created_at, updated_at
-) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`,
+	last_message_at, created_at, updated_at,teacher_chat_key,teacher_chat_title,teacher_chat_digest,teacher_temporary,teacher_transfer_off
+) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$25)`,
 		item.ID, item.SpaceID, item.Type, item.Status, nullableBytes(item.PersonalKey), nullableString(item.Title),
 		item.CreatedBy, item.Version, item.MemberCount, nullableUUID(item.StudentID), nullableUUID(item.PersonalTeacherID), nullableString(string(item.TeacherContextType)), item.ContextID,
 		item.MessageCount, item.MaxMessageSequence,
-		item.MaxEventSequence, item.MaxTeacherTurnSequence, item.LastMessageID, item.LastMessageAt, item.CreatedAt, item.UpdatedAt)
+		item.MaxEventSequence, item.MaxTeacherTurnSequence, item.LastMessageID, item.LastMessageAt, item.CreatedAt, item.UpdatedAt, nullableUUID(key), nullableString(title), digest, item.TeacherTemporary)
 	return mapError(err)
 }
 
@@ -49,7 +53,7 @@ func (r DialogRepository) LockPersonalKey(ctx context.Context, spaceID uuid.UUID
 func (r DialogRepository) FindTeacherByContext(ctx context.Context, spaceID, studentID, personalTeacherID uuid.UUID, contextType domain.TeacherContextType, contextID *uuid.UUID) (domain.Dialog, error) {
 	return scanDialog(runner(ctx, r.Pool).QueryRow(ctx, `SELECT `+dialogColumns+`
 FROM dialog WHERE space_id=$1 AND type=3 AND student_id=$2 AND personal_teacher_id=$3
-AND teacher_context_type=$4 AND context_id IS NOT DISTINCT FROM $5`, spaceID, studentID, personalTeacherID, contextType, contextID))
+AND teacher_chat_key IS NULL AND teacher_context_type=$4 AND context_id IS NOT DISTINCT FROM $5`, spaceID, studentID, personalTeacherID, contextType, contextID))
 }
 
 func (r DialogRepository) LockTeacherContext(ctx context.Context, spaceID, studentID, personalTeacherID uuid.UUID, contextType domain.TeacherContextType, contextID *uuid.UUID) error {
@@ -70,7 +74,7 @@ func (r DialogRepository) ListForUser(ctx context.Context, query repository.Dial
 FROM dialog d
 JOIN dialog_member m ON m.dialog_id=d.id
 JOIN dialog_space s ON s.id=d.space_id AND s.status=1
-WHERE m.user_id=$1 AND m.status=1 AND d.status<>3 AND NOT EXISTS(SELECT 1 FROM dialog_mentor_binding mb WHERE mb.dialog_id=d.id AND mb.source_kind='COHORT')`
+WHERE m.user_id=$1 AND m.status=1 AND d.status<>3 AND (d.type<>3 OR m.archived_at IS NULL) AND NOT EXISTS(SELECT 1 FROM dialog_mentor_binding mb WHERE mb.dialog_id=d.id AND mb.source_kind='COHORT')`
 	args := []any{query.UserID}
 	if query.SpaceID != nil {
 		args = append(args, *query.SpaceID)
@@ -154,7 +158,7 @@ func scanDialogAndMember(row interface{ Scan(...any) error }) (domain.Dialog, do
 		&item.ID, &item.SpaceID, &item.Type, &item.Status, &item.PersonalKey, &title,
 		&item.CreatedBy, &item.Version, &item.MemberCount, &studentID, &personalTeacherID, &teacherContextType, &item.ContextID, &item.MessageCount,
 		&item.MaxMessageSequence, &item.MaxEventSequence, &item.MaxTeacherTurnSequence, &item.LastMessageID, &item.LastMessageAt,
-		&item.CreatedAt, &item.UpdatedAt,
+		&item.CreatedAt, &item.UpdatedAt, &item.TeacherChatTitle, &item.TeacherTemporary, &item.TeacherTransferOff, &item.TeacherChatKey,
 		&member.DialogID, &member.UserID, &member.Role, &member.Status,
 		&member.HistoryFromMessageSequence, &member.LastReadMessageSequence, &member.UnreadCount,
 		&member.LastEventSequence, &member.LastReadAt, &member.MutedUntil, &member.ArchivedAt,

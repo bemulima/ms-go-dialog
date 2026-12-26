@@ -106,3 +106,19 @@ Migration 016 adds `dialog_mentor_mcp_message_receipt`. The primary key is
 reference to the committed message. The receipt and message commit together.
 Updates, deletes, and truncation are denied. Rollback requires an empty receipt
 table.
+
+## Multiple general teacher chats
+
+Apply migration `018_teacher_chats` transactionally before deploying Dialog. Existing rows retain their IDs and a null `teacher_chat_key`. The unique teacher context index and primary lookup cover only those rows. Upgrade all readers before allowing additional chats. Older lookup code can select the wrong conversation.
+
+Additional general chats have separate IDs, memberships and turn counters. A unique request UUID within a space, student and teacher binding and the immutable original title digest protect retries across renames. `teacher_chat_title` supplies the display name. `teacher_chat_revision` guards metadata changes independently of message activity. Archive uses `dialog_member.archived_at` and hides the chat from the ordinary list while retaining direct history and chat management access.
+
+Run the down migration in a transaction. It refuses to discard additional chats or metadata edits.
+
+## Study transfer
+
+Apply `019_study_transfer` transactionally after 018. Each target has at most one source, a pinned response, source metadata revision, event sequence and grant time. Foreign keys remove the link when a dialog is deleted. The down migration refuses retained grants. No message bodies or profile values are duplicated.
+
+### TCI-13
+
+Миграция 020 нужна до обновления Dialog. У обычных чатов оба флага по умолчанию выключены. Отключение переноса удаляет связанные разрешения в транзакции изменения ревизии чата. Откат заблокирован при наличии активных настроек приватности.

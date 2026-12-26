@@ -28,6 +28,7 @@ type Service struct {
 	Spaces         repository.SpaceRepository
 	Dialogs        repository.DialogRepository
 	TeacherDialogs repository.TeacherDialogRepository
+	TeacherChats   repository.TeacherChatRepository
 	Members        repository.MemberRepository
 	Blocks         repository.BlockRepository
 	Outbox         repository.OutboxRepository

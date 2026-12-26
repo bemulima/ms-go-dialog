@@ -28,7 +28,7 @@ func scanSpace(row pgx.Row) (domain.Space, error) {
 const dialogColumns = `id, space_id, type, status, personal_key, title, created_by, version,
 member_count, student_id, personal_teacher_id, teacher_context_type, context_id,
 	message_count, max_message_sequence, max_event_sequence, max_teacher_turn_sequence,
-last_message_id, last_message_at, created_at, updated_at`
+last_message_id, last_message_at, created_at, updated_at, teacher_chat_title, teacher_temporary, teacher_transfer_off, teacher_chat_key`
 
 func scanDialog(row pgx.Row) (domain.Dialog, error) {
 	var item domain.Dialog
@@ -39,7 +39,7 @@ func scanDialog(row pgx.Row) (domain.Dialog, error) {
 		&item.ID, &item.SpaceID, &item.Type, &item.Status, &item.PersonalKey, &title,
 		&item.CreatedBy, &item.Version, &item.MemberCount, &studentID, &personalTeacherID, &teacherContextType, &item.ContextID, &item.MessageCount,
 		&item.MaxMessageSequence, &item.MaxEventSequence, &item.MaxTeacherTurnSequence, &item.LastMessageID,
-		&item.LastMessageAt, &item.CreatedAt, &item.UpdatedAt,
+		&item.LastMessageAt, &item.CreatedAt, &item.UpdatedAt, &item.TeacherChatTitle, &item.TeacherTemporary, &item.TeacherTransferOff, &item.TeacherChatKey,
 	)
 	if title != nil {
 		item.Title = *title

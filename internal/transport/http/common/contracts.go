@@ -56,6 +56,9 @@ func NewDialogResponse(view dialog.View, includeMembers bool) DialogResponse {
 		CurrentMember: NewMemberResponse(view.CurrentMember), CreatedAt: view.Dialog.CreatedAt, UpdatedAt: view.Dialog.UpdatedAt,
 	}
 	if view.Dialog.Type == domain.DialogTypeTeacher {
+		if view.Dialog.TeacherChatTitle != nil {
+			result.Title = *view.Dialog.TeacherChatTitle
+		}
 		result.StudentID = UUIDPointer(view.Dialog.StudentID)
 		result.PersonalTeacherID = UUIDPointer(view.Dialog.PersonalTeacherID)
 		result.ContextType = view.Dialog.TeacherContextType

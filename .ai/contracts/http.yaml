@@ -15,6 +15,9 @@ route_groups:
         - POST /dialogs/mentor-context
         - POST /message-report
         - POST /dialog/group/create
+        - GET /dialog/teacher-chats/{dialogID}
+        - POST /dialog/teacher-chats/{dialogID}
+        - PUT /dialog/teacher-chats/{dialogID}
         - GET /dialog/list
         - GET /dialog/get/{dialogID}
         - PUT /dialog/update/{dialogID}
@@ -55,6 +58,7 @@ route_groups:
       authentication: exact purpose-specific X-Internal-Token; never gateway or browser routed
       routes:
         - PUT /teacher-dialog/ensure
+        - GET /teacher-dialog/{dialogID}/study-access
         - GET /teacher-dialog/{dialogID}/request/{sourceMessageID}
         - POST /teacher-dialog/{dialogID}/assistant-ui-source
         - POST /teacher-dialog/{dialogID}/canonical-student-turn
@@ -186,3 +190,18 @@ teacher_policy_selection:
     field: teacher_policy_selection
     default_enabled: false
     new_endpoint: false
+
+study_transfer:
+  create: optional continuation_prompt UUID on POST teacher-chats for the selected source
+  internal: study_transfer with source_dialog_id and prompt_id after access and version checks
+
+teacher_chat_privacy:
+  create: temporary excludes continuation_prompt
+  update: transfer_off with revision
+  response: [temporary, transfer_off, source_dialog_id]
+
+memory_transfer_tme12:
+  route: GET /internal/v1/teacher-dialog/{dialogID}/study-access
+  query: [student_id, transfer=1]
+  success: 204 with X-Study-Transfer allowed
+  checks: [active_student, general_teacher, full_history, active_membership, not_archived, not_temporary, transfer_enabled]

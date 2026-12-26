@@ -81,6 +81,22 @@ func (h TeacherDialogHandler) RequestContext(w http.ResponseWriter, r *http.Requ
 		"source_message_id": context.Source.ID, "learning_action_id": context.Source.LearningActionID,
 		"messages": messages,
 	}
+	if context.Dialog.TeacherChatKey != nil {
+		result["secondary"] = true
+	}
+	if context.Dialog.TeacherTemporary {
+		result["temporary"] = true
+	}
+	if context.Source.ContentAnchor == nil && h.Dialogs != nil && context.Dialog.TeacherContextType == domain.TeacherContextGeneralTeacher {
+		grant, e := h.Dialogs.StudyTransfer(r.Context(), context.Dialog)
+		if e != nil {
+			common.WriteError(w, r, e)
+			return
+		}
+		if grant != nil {
+			result["study_transfer"] = grant
+		}
+	}
 	if context.Source.ContentAnchor != nil {
 		result["content_anchor"] = context.Source.ContentAnchor
 	}
@@ -244,4 +260,23 @@ func (h TeacherDialogHandler) AppendStudentChannelMessage(w http.ResponseWriter,
 		status = http.StatusCreated
 	}
 	common.WriteJSON(w, status, common.NewMessageResponse(result.View))
+}
+
+func (h TeacherDialogHandler) StudyAccess(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	id, err := uuid.Parse(chi.URLParam(r, "dialogID"))
+	student, e := uuid.Parse(r.URL.Query().Get("student_id"))
+	if err != nil || e != nil || h.Dialogs == nil {
+		common.WriteError(w, r, domain.ErrValidation)
+		return
+	}
+	transfer := r.URL.Query().Get("transfer") == "1"
+	if err = h.Dialogs.CheckMemoryAccess(r.Context(), id, student, transfer); err != nil {
+		common.WriteError(w, r, err)
+		return
+	}
+	if transfer {
+		w.Header().Set("X-Study-Transfer", "allowed")
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

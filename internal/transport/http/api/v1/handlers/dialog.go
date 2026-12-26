@@ -242,3 +242,72 @@ func (h DialogHandler) Leave(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+func (h DialogHandler) TeacherChats(w http.ResponseWriter, r *http.Request) {
+	id, ok := common.PathUUID(w, r, "dialogID")
+	if !ok {
+		return
+	}
+	items, err := h.Service.ListTeacherChats(r.Context(), middleware.Actor(r), id)
+	if err != nil {
+		common.WriteError(w, r, err)
+		return
+	}
+	common.WriteJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+func (h DialogHandler) CreateTeacherChat(w http.ResponseWriter, r *http.Request) {
+	id, ok := common.PathUUID(w, r, "dialogID")
+	if !ok {
+		return
+	}
+	var body struct {
+		Temporary bool      `json:"temporary"`
+		Prompt    uuid.UUID `json:"continuation_prompt"`
+		Key       uuid.UUID `json:"idempotency_key"`
+		Title     string    `json:"title"`
+	}
+	if common.DecodeJSON(w, r, &body) != nil {
+		common.WriteError(w, r, domain.ErrValidation)
+		return
+	}
+	item, err := h.Service.CreateChatWithMode(r.Context(), middleware.Actor(r), id, body.Key, body.Title, body.Prompt, body.Temporary)
+	if err != nil {
+		common.WriteError(w, r, err)
+		return
+	}
+	common.WriteJSON(w, http.StatusOK, item)
+}
+func (h DialogHandler) UpdateTeacherChat(w http.ResponseWriter, r *http.Request) {
+	id, ok := common.PathUUID(w, r, "dialogID")
+	if !ok {
+		return
+	}
+	var body struct {
+		Revision int     `json:"revision"`
+		Title    *string `json:"title"`
+		Off      *bool   `json:"transfer_off"`
+		Remove   bool    `json:"remove"`
+		Archived *bool   `json:"archived"`
+	}
+	if common.DecodeJSON(w, r, &body) != nil {
+		common.WriteError(w, r, domain.ErrValidation)
+		return
+	}
+	if body.Remove {
+		if body.Title != nil || body.Archived != nil || body.Off != nil {
+			common.WriteError(w, r, domain.ErrValidation)
+			return
+		}
+		if err := h.Service.RemoveTeacherChat(r.Context(), middleware.Actor(r), id, body.Revision); err != nil {
+			common.WriteError(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if err := h.Service.ChangeChat(r.Context(), middleware.Actor(r), id, body.Revision, body.Title, body.Archived, body.Off); err != nil {
+		common.WriteError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

@@ -20,6 +20,8 @@ If a new message arrives while the user is at the bottom and it becomes visible,
 
 ## UI actions to backend contracts
 
+Student home uses `GET` and `POST /dialog/teacher-chats/{dialogID}` for discovery and creation. Rename, archive and restore use `PUT` on the target with its metadata revision. Selecting a chat scopes history, sends and replies to that dialog ID.
+
 | UI action | REST command/query | Realtime evidence |
 | --- | --- | --- |
 | Open or create personal chat | `PUT /dialog/personal/ensure` | `dialog.created` |

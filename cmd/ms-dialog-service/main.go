@@ -71,7 +71,7 @@ func run() error {
 	mentorBindings := &postgres.MentorRepository{Pool: pool}
 
 	dialogService := &dialoguc.Service{
-		Spaces: spaces, Dialogs: dialogs, TeacherDialogs: dialogs, Members: members, Blocks: blocks, Outbox: outbox, Tx: tx,
+		Spaces: spaces, Dialogs: dialogs, TeacherDialogs: dialogs, TeacherChats: dialogs, Members: members, Blocks: blocks, Outbox: outbox, Tx: tx,
 		Participants: &useradapter.Client{
 			BaseURL:       cfg.UserServiceBaseURL,
 			InternalToken: cfg.UserServiceInternalToken,
